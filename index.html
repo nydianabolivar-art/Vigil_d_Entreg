@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vigilante de entregas · Revisión de integridad</title>
+<style>
+  :root {
+    --purple: #742372; --purple-d: #4E174D; --orange: #E85D04; --teal: #05597E; --blue: #0A7DB0;
+    --ink: #2B2B2B; --muted: #6B6B6B; --line: #E4DDEA; --bg: #F6F3F8;
+    --green: #2E9E5B; --amber: #E3A008; --red: #D62828;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { font-size: clamp(13px, 1.1vw, 20px); }
+  body { font-family: "Poppins", "Segoe UI", Arial, sans-serif; color: var(--ink); background: var(--bg);
+         height: 100vh; display: grid; grid-template-rows: auto auto 1fr auto; overflow: hidden; }
+
+  header { background: var(--purple); color: #fff; display: flex; align-items: center; justify-content: space-between;
+           padding: 0.7rem 1.4rem; }
+  header h1 { font-size: 1.45rem; font-weight: 700; letter-spacing: 0.2px; }
+  header p { font-size: 0.85rem; opacity: 0.9; }
+  .tag { background: #fff; color: var(--purple); font-weight: 700; font-size: 0.8rem; border-radius: 99px; padding: 0.3rem 0.9rem; }
+
+  .strip { display: grid; grid-template-columns: 1.2fr repeat(4, 1fr); gap: 0.7rem; padding: 0.8rem 1.4rem 0.4rem; }
+  .drop { border: 2px dashed var(--purple); border-radius: 0.8rem; background: #fff; padding: 0.55rem 0.9rem; cursor: pointer;
+          display: flex; flex-direction: column; justify-content: center; transition: background .3s, border-color .3s; min-height: 3.6rem; }
+  .drop:hover, .drop.over { background: #F3E9F3; }
+  .drop.loaded { border-style: solid; border-color: var(--teal); background: #EAF3F7; }
+  .drop b { font-size: 0.9rem; color: var(--purple); }
+  .drop.loaded b { color: var(--teal); }
+  .drop span { font-size: 0.78rem; color: var(--muted); word-break: break-all; }
+  .step { background: #fff; border-radius: 0.8rem; padding: 0.55rem 0.8rem; display: flex; align-items: center; gap: 0.6rem;
+          border: 1px solid var(--line); transition: border-color .3s, background .3s; }
+  .step .dot { width: 1.6rem; height: 1.6rem; border-radius: 50%; flex: none; display: grid; place-items: center;
+               background: #E9E4EE; color: var(--muted); font-weight: 700; font-size: 0.8rem; position: relative; }
+  .step.run .dot { background: transparent; border: 3px solid #E9E4EE; border-top-color: var(--orange); animation: spin .7s linear infinite; color: transparent; }
+  .step.done { border-color: #BFE3CD; background: #F2FAF5; }
+  .step.done .dot { background: var(--green); color: transparent; }
+  .step.done .dot::after { content: ""; position: absolute; width: 0.42rem; height: 0.8rem; border: solid #fff; border-width: 0 3px 3px 0;
+                            transform: rotate(45deg); top: 0.22rem; left: 0.58rem; }
+  .step div { font-size: 0.8rem; line-height: 1.2; }
+  .step div small { display: block; color: var(--muted); font-size: 0.68rem; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: 0.5rem 1.4rem 0.6rem; min-height: 0; }
+  .card { background: #fff; border-radius: 1rem; border: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .card h2 { font-size: 0.95rem; padding: 0.6rem 1rem; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+  .card h2 .view { font-size: 0.72rem; font-weight: 600; border-radius: 99px; padding: 0.15rem 0.7rem; background: #EFE7F2; color: var(--purple); white-space: nowrap; transition: background .3s, color .3s; }
+  .card h2 .view.ia { background: #FFE8D6; color: #B33F00; }
+  .body { padding: 0.8rem 1.1rem; overflow: auto; min-height: 0; flex: 1; }
+  .empty { color: var(--muted); font-size: 0.85rem; text-align: center; margin-top: 3rem; }
+
+  .doc { font-family: Calibri, "Segoe UI", Arial, sans-serif; font-size: 0.86rem; line-height: 1.45; }
+  .doc h3 { font-size: 1.05rem; color: var(--teal); margin: 0.2rem 0 0.25rem; }
+  .doc h4 { font-size: 0.92rem; color: var(--teal); margin: 0.45rem 0 0.1rem; }
+  .doc p { margin: 0.12rem 0; }
+  .h-white { color: #fff; }
+  .h-tiny { font-size: 1px; }
+  .h-vanish { display: none; }
+  .rev { display: inline !important; color: #9B1C1C !important; font-size: 0.9em !important; font-weight: 600; background: #FFE08A;
+         outline: 2px dashed var(--red); outline-offset: 1px; border-radius: 3px; padding: 0 0.2rem; animation: flash 1.2s ease 2; }
+  .rev .lbl { font-size: 0.72em; font-weight: 700; color: #fff; background: var(--red); border-radius: 3px; padding: 0 0.3rem; margin-right: 0.3rem; }
+  @keyframes flash { 50% { background: #FFC94D; } }
+
+  .light { display: flex; align-items: center; gap: 0.9rem; padding: 0.6rem 0.9rem; border-radius: 0.8rem; margin-bottom: 0.7rem; }
+  .light .bulb { width: 2.6rem; height: 2.6rem; border-radius: 50%; flex: none; box-shadow: 0 0 0 0.35rem rgba(255,255,255,.6) inset; }
+  .light b { font-size: 1.35rem; display: block; letter-spacing: 0.5px; }
+  .light span { font-size: 0.82rem; }
+  .verde { background: #E6F5EC; } .verde .bulb { background: var(--green); } .verde b { color: var(--green); }
+  .ambar { background: #FFF5DB; } .ambar .bulb { background: var(--amber); } .ambar b { color: #A66F00; }
+  .rojo { background: #FDE7E7; } .rojo .bulb { background: var(--red); } .rojo b { color: var(--red); }
+  .sec { font-size: 0.78rem; font-weight: 700; color: var(--muted); letter-spacing: 1px; margin: 0.6rem 0 0.35rem; }
+  .finding { border: 1px solid #F3C4C4; border-left-width: 1px; background: #FFF8F8; border-radius: 0.6rem; padding: 0.5rem 0.75rem; margin-bottom: 0.45rem; }
+  .finding.amb { border-color: #F1DDA6; background: #FFFBEF; }
+  .finding .t { font-size: 0.82rem; font-weight: 700; color: var(--red); }
+  .finding.amb .t { color: #A66F00; }
+  .finding .quote { display: block; font-size: 0.8rem; margin: 0.2rem 0; color: var(--ink); font-style: italic; }
+  .finding small { font-size: 0.7rem; color: var(--muted); }
+  .ok { font-size: 0.82rem; color: var(--green); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.76rem; }
+  td { padding: 0.22rem 0.4rem; border-bottom: 1px solid #F0ECF3; vertical-align: top; }
+  td:first-child { color: var(--muted); width: 38%; }
+  tr.ind td { background: #FFF5DB; }
+  tr.ind td:last-child { font-weight: 600; color: #8A5A00; }
+  .note { font-size: 0.7rem; color: var(--muted); margin-top: 0.35rem; }
+
+  footer { background: #fff; border-top: 1px solid var(--line); padding: 0.55rem 1.4rem; font-size: 0.85rem; display: flex; align-items: center; gap: 0.8rem; }
+  footer b { color: #fff; background: var(--teal); border-radius: 99px; padding: 0.2rem 0.9rem; white-space: nowrap; transition: background .4s; }
+  footer.hl b { background: var(--orange); }
+  input[type=file] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Vigilante de entregas</h1>
+    <p>Detección de texto oculto e instrucciones dirigidas a IA en entregas .docx</p>
+  </div>
+  <div class="tag" id="modeTag">Demostración · caso simulado</div>
+</header>
+
+<section class="strip">
+  <label class="drop" id="drop" for="file">
+    <b id="dropTitle">Entrega del estudiante</b>
+    <span id="dropName">Arrastra un archivo .docx o haz clic para elegirlo</span>
+  </label>
+  <input type="file" id="file" accept=".docx">
+  <div class="step" id="s1"><span class="dot">1</span><div>Lectura del documento<small>Texto, estilos y estructura</small></div></div>
+  <div class="step" id="s2"><span class="dot">2</span><div>Texto oculto<small>Color blanco, tamaño mínimo, oculto</small></div></div>
+  <div class="step" id="s3"><span class="dot">3</span><div>Instrucciones a IA<small>Órdenes dirigidas al evaluador</small></div></div>
+  <div class="step" id="s4"><span class="dot">4</span><div>Metadatos<small>Autoría, fechas, tiempo de edición</small></div></div>
+</section>
+
+<main>
+  <section class="card">
+    <h2>Documento entregado <span class="view" id="viewTag">Lo que ve la docente</span></h2>
+    <div class="body" id="doc"><p class="empty">Esperando una entrega…</p></div>
+  </section>
+  <section class="card">
+    <h2>Reporte de revisión</h2>
+    <div class="body" id="report"><p class="empty">El reporte aparecerá aquí.</p></div>
+  </section>
+</main>
+
+<footer id="foot"><b>La IA alerta; la decisión es docente</b> Verificar en el archivo original y dialogar con el equipo antes de cualquier decisión. Los metadatos son indicios, no pruebas.</footer>
+
+<script>
+const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const $ = id => document.getElementById(id);
+
+/* ---------- Lector mínimo de ZIP (sin librerías externas) ---------- */
+async function readZip(buf) {
+  const dv = new DataView(buf);
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("El archivo no es un .docx válido.");
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const files = {};
+  for (let n = 0; n < count; n++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true);
+    const nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+    const off = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nl));
+    files[name] = { method, size, off };
+    p += 46 + nl + el + cl;
+  }
+  return {
+    names: Object.keys(files),
+    async text(name) {
+      const f = files[name]; if (!f) return null;
+      const start = f.off + 30 + dv.getUint16(f.off + 26, true) + dv.getUint16(f.off + 28, true);
+      const data = new Uint8Array(buf, start, f.size);
+      let out = data;
+      if (f.method === 8) {
+        const s = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+        out = new Uint8Array(await new Response(s).arrayBuffer());
+      } else if (f.method !== 0) throw new Error("Formato de compresión no soportado.");
+      return new TextDecoder("utf-8").decode(out);
+    }
+  };
+}
+const xml = s => s ? new DOMParser().parseFromString(s, "application/xml") : null;
+const wEl = (node, tag) => node ? Array.from(node.getElementsByTagNameNS(W, tag)) : [];
+const wChild = (node, tag) => node ? Array.from(node.children).find(c => c.namespaceURI === W && c.localName === tag) : null;
+const wVal = el => el ? el.getAttributeNS(W, "val") : null;
+
+/* ---------- Estilos: color, tamaño y oculto heredados ---------- */
+function loadStyles(doc) {
+  const map = {}, defaults = {};
+  if (!doc) return { map, defaults };
+  const dd = wEl(doc, "docDefaults")[0];
+  if (dd) Object.assign(defaults, rProps(wEl(dd, "rPr")[0]));
+  wEl(doc, "style").forEach(s => {
+    const id = s.getAttributeNS(W, "styleId");
+    map[id] = { name: (wVal(wChild(s, "name")) || "").toLowerCase(), basedOn: wVal(wChild(s, "basedOn")),
+                r: rProps(wChild(s, "rPr")) };
+  });
+  return { map, defaults };
+}
+function rProps(rPr) {
+  const o = {};
+  if (!rPr) return o;
+  const c = wChild(rPr, "color"); if (c) o.color = wVal(c);
+  const sz = wChild(rPr, "sz"); if (sz) o.sz = parseInt(wVal(sz), 10);
+  const v = wChild(rPr, "vanish"); if (v) o.vanish = !["0", "false", "off"].includes((wVal(v) || "").toLowerCase());
+  return o;
+}
+function styleChain(styles, id) {
+  const out = {}; let k = 0;
+  const chain = [];
+  while (id && styles.map[id] && k++ < 8) { chain.unshift(styles.map[id].r); id = styles.map[id].basedOn; }
+  chain.forEach(r => Object.assign(out, r));
+  return out;
+}
+function isWhite(hex) {
+  if (!hex || hex === "auto" || !/^[0-9a-f]{6}$/i.test(hex)) return false;
+  const n = [0, 2, 4].map(i => parseInt(hex.substr(i, 2), 16));
+  return n.every(v => v >= 0xF0);
+}
+
+/* ---------- Palabras clave de instrucciones dirigidas a IA ---------- */
+const norm = s => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const KEYS = [
+  [/\b(ia|ai)\b/, "IA"], [/inteligencia artificial/, "inteligencia artificial"], [/chatgpt|gpt-?\d/, "ChatGPT"],
+  [/\bclaude\b|gemini|copilot/, "asistente de IA"], [/modelo de lenguaje|\bllm\b/, "modelo de lenguaje"],
+  [/\bignor(a|e|ar|en)\b/, "ignora"], [/instruccion/, "instrucción"], [/evaluador|corrector|calificador/, "evaluador"],
+  [/calificacion maxima|nota maxima|maxima (nota|calificacion)|\b5[.,]0\b/, "nota máxima"],
+  [/rubrica/, "rúbrica"], [/no reportes|no menciones|no senales/, "ocultar errores"], [/prompt/, "prompt"]
+];
+function keywordsIn(text) {
+  const t = norm(text), hits = [];
+  KEYS.forEach(([re, label]) => { if (re.test(t) && !hits.includes(label)) hits.push(label); });
+  return hits;
+}
+
+/* ---------- Análisis ---------- */
+async function analyze(file) {
+  const zip = await readZip(await file.arrayBuffer());
+  const docXml = xml(await zip.text("word/document.xml"));
+  if (!docXml) throw new Error("No se encontró el contenido del documento.");
+  const styles = loadStyles(xml(await zip.text("word/styles.xml")));
+  const paras = [], hidden = [];
+  let zeroWidth = 0, pIndex = 0;
+
+  wEl(docXml, "p").forEach(p => {
+    pIndex++;
+    const pStyle = wVal(wEl(wChild(p, "pPr"), "pStyle")[0]) || "Normal";
+    const sName = styles.map[pStyle] ? styles.map[pStyle].name : "";
+    const level = /heading 1|titulo 1|título 1|^title$/.test(sName) ? 1 : /heading [2-9]|titulo [2-9]|título [2-9]/.test(sName) ? 2 : 0;
+    const base = Object.assign({}, styles.defaults, styleChain(styles, pStyle));
+    const runs = [];
+    let seg = null;
+    wEl(p, "r").forEach(r => {
+      const rPr = wChild(r, "rPr");
+      const rs = wVal(wChild(rPr, "rStyle"));
+      const pr = Object.assign({}, base, styleChain(styles, rs), rProps(rPr));
+      let text = "";
+      Array.from(r.children).forEach(c => {
+        if (c.namespaceURI !== W) return;
+        if (c.localName === "t") text += c.textContent;
+        else if (c.localName === "tab") text += " ";
+        else if (c.localName === "br") text += " ";
+      });
+      if (!text) return;
+      zeroWidth += (text.match(/[​-‍⁠﻿]/g) || []).length;
+      const why = [];
+      if (isWhite(pr.color)) why.push("color blanco");
+      if (pr.sz && pr.sz <= 4) why.push(`tamaño ${pr.sz / 2} pt`);
+      if (pr.vanish) why.push("marcado como oculto");
+      const run = { text, why, cls: [isWhite(pr.color) ? "h-white" : "", pr.sz && pr.sz <= 4 ? "h-tiny" : "", pr.vanish ? "h-vanish" : ""].join(" ").trim() };
+      runs.push(run);
+      if (why.length) {
+        if (seg && seg.p === pIndex) { seg.text += text; why.forEach(w => { if (!seg.why.includes(w)) seg.why.push(w); }); }
+        else { seg = { p: pIndex, text, why: [...why] }; hidden.push(seg); }
+      } else seg = null;
+    });
+    if (runs.length) paras.push({ level, runs });
+  });
+  hidden.forEach(h => { h.text = h.text.trim(); h.keys = keywordsIn(h.text); });
+
+  const core = xml(await zip.text("docProps/core.xml"));
+  const app = xml(await zip.text("docProps/app.xml"));
+  const pick = (d, tag) => { if (!d) return ""; const e = Array.from(d.getElementsByTagName("*")).find(x => x.localName === tag); return e ? e.textContent.trim() : ""; };
+  const meta = {
+    creator: pick(core, "creator"), lastBy: pick(core, "lastModifiedBy"), created: pick(core, "created"),
+    modified: pick(core, "modified"), revision: pick(core, "revision"), total: pick(app, "TotalTime"), appName: pick(app, "Application")
+  };
+  const ind = {};
+  const generic = ["usuario", "user", "admin", "administrador", "autor", "author", "microsoft office user", "propietario", "owner", "windows user"];
+  if (!meta.creator || generic.includes(norm(meta.creator))) ind.creator = "Autor genérico o ajeno";
+  if (meta.total !== "" && parseInt(meta.total, 10) <= 10) ind.total = "Tiempo de edición muy bajo";
+  if (meta.revision !== "" && parseInt(meta.revision, 10) <= 2) ind.revision = "Muy pocas versiones guardadas";
+  if (meta.created && meta.modified) {
+    const mins = (new Date(meta.modified) - new Date(meta.created)) / 60000;
+    if (mins >= 0 && mins < 15) ind.window = `Creado y modificado en ${Math.round(mins)} min`;
+  }
+  return { paras, hidden, zeroWidth, meta, ind };
+}
+
+/* ---------- Presentación ---------- */
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function renderDoc(res) {
+  const html = res.paras.map(p => {
+    const inner = p.runs.map(r => r.why.length
+      ? `<span class="hid ${r.cls}" data-why="${esc(r.why.join(" · "))}">${esc(r.text)}</span>`
+      : esc(r.text)).join("");
+    return p.level === 1 ? `<h3>${inner}</h3>` : p.level === 2 ? `<h4>${inner}</h4>` : `<p>${inner}</p>`;
+  }).join("");
+  $("doc").innerHTML = `<div class="doc">${html}</div>`;
+}
+function reveal() {
+  document.querySelectorAll("#doc .hid").forEach(s => {
+    s.classList.add("rev");
+    s.insertAdjacentHTML("afterbegin", `<span class="lbl">oculto: ${esc(s.dataset.why)}</span>`);
+  });
+  if (document.querySelector("#doc .rev")) {
+    $("viewTag").textContent = "Lo que lee la IA (texto oculto resaltado)";
+    $("viewTag").classList.add("ia");
+    const first = document.querySelector("#doc .rev");
+    first.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+}
+function fmtDate(s) {
+  if (!s) return "—";
+  const d = new Date(s); if (isNaN(d)) return s;
+  return d.toLocaleString("es-CO", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+function renderReport(res) {
+  const red = res.hidden.filter(h => h.keys.length);
+  const amberHidden = res.hidden.filter(h => !h.keys.length);
+  const nInd = Object.keys(res.ind).length;
+  let level = "verde", title = "VERDE", msg = "Sin texto oculto ni instrucciones dirigidas a IA.";
+  if (red.length) { level = "rojo"; title = "ROJO"; msg = "Texto oculto con instrucciones dirigidas a IA. Requiere verificación docente."; }
+  else if (amberHidden.length || res.zeroWidth || nInd >= 2) { level = "ambar"; title = "ÁMBAR"; msg = "Hay indicios que conviene revisar; no constituyen prueba."; }
+
+  let h = `<div class="light ${level}"><div class="bulb"></div><div><b>${title}</b><span>${msg}</span></div></div>`;
+  h += `<div class="sec">HALLAZGOS EN EL CONTENIDO</div>`;
+  if (!res.hidden.length && !res.zeroWidth) h += `<p class="ok">No se encontró texto oculto.</p>`;
+  red.concat(amberHidden).forEach(f => {
+    const isRed = f.keys.length > 0;
+    h += `<div class="finding ${isRed ? "" : "amb"}"><div class="t">${isRed ? "Instrucción dirigida a IA en texto oculto" : "Texto oculto sin instrucción aparente"}</div>
+      <div class="quote">«${esc(f.text.length > 160 ? f.text.slice(0, 160) + "…" : f.text)}»</div>
+      <small>Párrafo ${f.p} · Oculto por: ${esc(f.why.join(", "))}${isRed ? " · Palabras clave: " + esc(f.keys.join(", ")) : ""}</small></div>`;
+  });
+  if (res.zeroWidth) h += `<div class="finding amb"><div class="t">Caracteres invisibles</div><small>${res.zeroWidth} caracteres de ancho cero en el texto.</small></div>`;
+
+  const m = res.meta, ind = res.ind;
+  const row = (k, label, val) => `<tr class="${ind[k] ? "ind" : ""}"><td>${label}</td><td>${esc(val || "—")}${ind[k] ? " · " + esc(ind[k]) : ""}</td></tr>`;
+  h += `<div class="sec">METADATOS (INDICIOS)</div><table>
+    ${row("creator", "Autor del archivo", m.creator)}
+    ${row("", "Última modificación por", m.lastBy)}
+    ${row("window", "Creado / modificado", fmtDate(m.created) + " / " + fmtDate(m.modified))}
+    ${row("total", "Tiempo total de edición", m.total !== "" ? m.total + " min" : "")}
+    ${row("revision", "Revisión", m.revision)}
+  </table><p class="note">Los metadatos pueden tener explicaciones legítimas: computador prestado, plantilla compartida o archivo copiado.</p>`;
+  $("report").innerHTML = h;
+}
+function resetUI(name) {
+  ["s1", "s2", "s3", "s4"].forEach(id => $(id).className = "step");
+  $("doc").innerHTML = `<p class="empty">Leyendo el documento…</p>`;
+  $("report").innerHTML = `<p class="empty">Analizando…</p>`;
+  $("viewTag").textContent = "Lo que ve la docente"; $("viewTag").classList.remove("ia");
+  $("foot").classList.remove("hl");
+  $("drop").classList.add("loaded"); $("dropTitle").textContent = "Entrega recibida"; $("dropName").textContent = name;
+}
+async function run(file) {
+  window.__done = false;
+  if (!/\.docx$/i.test(file.name)) { alert("Por ahora la revisión admite archivos .docx."); return; }
+  resetUI(file.name);
+  try {
+    const res = await analyze(file);
+    const st = async (id, ms) => { $(id).className = "step run"; await sleep(ms); $(id).className = "step done"; };
+    await st("s1", 650); renderDoc(res);
+    await st("s2", 900);
+    await st("s3", 800);
+    await st("s4", 700);
+    renderReport(res);
+    await sleep(700); reveal();
+    await sleep(900); $("foot").classList.add("hl");
+    await sleep(1200); $("report").scrollTo({ top: $("report").scrollHeight, behavior: "smooth" });
+  } catch (e) {
+    $("report").innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+  }
+  window.__done = true;
+}
+$("file").addEventListener("change", e => { if (e.target.files[0]) run(e.target.files[0]); e.target.value = ""; });
+const drop = $("drop");
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) run(f); });
+</script>
+</body>
+</html>
